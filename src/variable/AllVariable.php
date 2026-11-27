@@ -34,24 +34,19 @@ namespace kim\present\targetselector\variable;
 use pocketmine\command\CommandSender;
 use pocketmine\Server;
 
-use function array_rand;
-use function preg_replace;
-
-class RandomVariable extends Variable{
+class AllVariable extends Variable{
     /** Label of target selector variable */
-    public const LABEL = "random";
+    public const LABEL = "all";
 
     /** Identifier of target selector variable */
-    public const IDENTIFIER = "r";
+    public const IDENTIFIER = "a";
 
     /** @return string[] */
     protected function onParse(string $command, CommandSender $sender) : array{
-        $players = Server::getInstance()->getOnlinePlayers();
-        if(empty($players)){
-            return [];
+        $results = [];
+        foreach(Server::getInstance()->getOnlinePlayers() as $player){
+            $results[] = $this->replaceIn($command, $player->getName());
         }
-
-        $randPlayer = $players[array_rand($players)];
-        return [preg_replace("/{$this->toString()}/", $randPlayer->getName(), $command, 1)];
+        return $results;
     }
 }

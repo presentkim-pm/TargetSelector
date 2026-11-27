@@ -41,23 +41,26 @@ use pocketmine\permission\DefaultPermissions;
 use pocketmine\permission\Permission;
 use pocketmine\permission\PermissionManager;
 use pocketmine\permission\PermissionParser;
+use pocketmine\permission\PermissionParserException;
 use pocketmine\plugin\PluginBase;
 use pocketmine\utils\SingletonTrait;
 use RuntimeException;
 
+use function array_merge;
 use function array_pop;
 use function count;
 use function fclose;
 use function file_exists;
-use function fopen;
+use function file_put_contents;
+use function is_bool;
 use function is_string;
 use function mkdir;
-use function stream_copy_to_stream;
+use function stream_get_contents;
 
 final class TargetSelector extends PluginBase{
     use SingletonTrait;
 
-    /** @var Variable[] */
+    /** @var array<string, Variable> */
     private array $variables = [];
 
     protected function onLoad() : void{
@@ -66,44 +69,59 @@ final class TargetSelector extends PluginBase{
 
     protected function onEnable() : void{
         //Load config file
-        $this->saveDefaultConfig();
         $this->reloadConfig();
         $config = $this->getConfig();
 
         //Register default variable
-        $permManager = PermissionManager::getInstance();
-        $operatorPermission = $permManager->getPermission(DefaultPermissions::ROOT_OPERATOR);
-        $userPermission = $permManager->getPermission(DefaultPermissions::ROOT_USER);
-        if($operatorPermission === null || $userPermission === null){
-            throw new RuntimeException("Default permissions not found");
-        }
-        /** @var $variable Variable */
         foreach([new PlayerVariable(), new RandomVariable(), new AllVariable()] as $variable){
             $this->registerVariable($variable);
-
-            $permissionName = $variable->getPermission();
-            $permission = new Permission($permissionName, "Target Selector - @" . $variable::IDENTIFIER);
-            $permManager->removePermission($permission);
-            $operatorPermission->removeChild($permissionName);
-            $userPermission->removeChild($permissionName);
-
-            $permManager->addPermission($permission);
-            //Load permission's default value from config
-            $defaultValue = $config->getNested("permission." . $variable::LABEL);
-            if(is_string($defaultValue)){
-                match (PermissionParser::defaultFromString($defaultValue)) {
-                    PermissionParser::DEFAULT_TRUE => $userPermission->addChild($permissionName, true),
-                    PermissionParser::DEFAULT_OP => $operatorPermission->addChild($permissionName, true),
-                    PermissionParser::DEFAULT_NOT_OP => $userPermission->addChild($permissionName, true) | $operatorPermission->addChild($permissionName, false)
-                };
-            }
+            $this->registerPermission($variable, $config->getNested("permission." . $variable::LABEL));
         }
 
         //Register event listeners
         $this->getServer()->getPluginManager()->registerEvents(new CommandEventListener($this), $this);
     }
 
-    /** @return Variable[] */
+    /**
+     * Registers the permission of the given variable, which is granted by default as the given value says.
+     * The value is one of PermissionParser's default names ("true", "false", "op", "notop" and their aliases).
+     * Anything else falls back to "op".
+     */
+    public function registerPermission(Variable $variable, mixed $default) : void{
+        $permManager = PermissionManager::getInstance();
+        $operatorPermission = $permManager->getPermission(DefaultPermissions::ROOT_OPERATOR);
+        $userPermission = $permManager->getPermission(DefaultPermissions::ROOT_USER);
+        if($operatorPermission === null || $userPermission === null){
+            throw new RuntimeException("Default permissions not found");
+        }
+
+        $permissionName = $variable->getPermission();
+        //Remove the previous registration (if any), so that the permission is not granted twice
+        $permManager->removePermission($permissionName);
+        $operatorPermission->removeChild($permissionName);
+        $userPermission->removeChild($permissionName);
+
+        try{
+            if(!is_string($default) && !is_bool($default)){
+                throw new PermissionParserException("Not a string");
+            }
+            $default = PermissionParser::defaultFromString($default);
+        }catch(PermissionParserException){
+            $this->getLogger()->warning("Invalid permission default for @" . $variable::IDENTIFIER . " in config.yml, using 'op'");
+            $default = PermissionParser::DEFAULT_OP;
+        }
+        DefaultPermissions::registerPermission(
+            new Permission($permissionName, "Target Selector - @" . $variable::IDENTIFIER),
+            match ($default) {
+                PermissionParser::DEFAULT_TRUE, PermissionParser::DEFAULT_NOT_OP => [$userPermission],
+                PermissionParser::DEFAULT_OP => [$operatorPermission],
+                default => []
+            },
+            $default === PermissionParser::DEFAULT_NOT_OP ? [$operatorPermission] : []
+        );
+    }
+
+    /** @return array<string, Variable> */
     public function getVariables() : array{
         return $this->variables;
     }
@@ -127,23 +145,28 @@ final class TargetSelector extends PluginBase{
 
     /** @Override for multilingual support of the config file */
     public function saveDefaultConfig() : bool{
-        $resource = $this->getResource("lang/{$this->getServer()->getLanguage()->getLang()}/config.yml");
-        if($resource === null){
-            $resource = $this->getResource("lang/eng/config.yml");
-        }
-
         $dataFolder = $this->getDataFolder();
         $configFile = "{$dataFolder}config.yml";
-        if(!file_exists($configFile)){
-            if(!file_exists($dataFolder)){
-                mkdir($dataFolder, 0755, true);
-            }
-            $ret = stream_copy_to_stream($resource, $fp = fopen($configFile, "wb")) > 0;
-            fclose($fp);
-            fclose($resource);
-            return $ret;
+        if(file_exists($configFile)){
+            return false;
         }
-        return false;
+
+        $resource = $this->getResource("lang/{$this->getServer()->getLanguage()->getLang()}/config.yml")
+            ?? $this->getResource("lang/eng/config.yml")
+            ?? throw new RuntimeException("Default config file not found in the plugin resources");
+        try{
+            $contents = stream_get_contents($resource);
+        }finally{
+            fclose($resource);
+        }
+        if($contents === false || $contents === ""){
+            return false;
+        }
+
+        if(!file_exists($dataFolder)){
+            mkdir($dataFolder, 0755, true);
+        }
+        return file_put_contents($configFile, $contents) !== false;
     }
 
     /** @return string[] */
@@ -159,7 +182,8 @@ final class TargetSelector extends PluginBase{
 
             $allResult = [];
             foreach($results as $result){
-                $allResult += $this->parseCommand($result, $sender);
+                //array_merge, because the union operator would drop the results with the same list index
+                $allResult = array_merge($allResult, $this->parseCommand($result, $sender));
             }
             return $allResult;
         }

@@ -29,30 +29,34 @@
 
 declare(strict_types=1);
 
-namespace kim\present\targetselector\variable;
+namespace kim\present\targetselector\listener;
 
-use pocketmine\command\CommandSender;
-use pocketmine\player\Player;
-use pocketmine\world\Position;
+use kim\present\targetselector\TargetSelector;
+use pocketmine\event\Listener;
+use pocketmine\event\server\CommandEvent;
 
-use function preg_replace;
+use function count;
 
-class PlayerVariable extends Variable{
-    /** Label of target selector variable */
-    public const LABEL = "player";
+/** @internal */
+final class CommandEventListener implements Listener{
+    public function __construct(
+        private readonly TargetSelector $plugin
+    ){
+    }
 
-    /** Identifier of target selector variable */
-    public const IDENTIFIER = "p";
+    /** @priority LOWEST */
+    public function onCommandEvent(CommandEvent $event) : void{
+        $command = $event->getCommand();
+        $sender = $event->getSender();
+        $results = $this->plugin->parseCommand($command, $sender);
+        if(count($results) === 1){
+            $event->setCommand($results[0]);
+        }else{
+            $event->cancel();
 
-    /** @return string[] */
-    protected function onParse(string $command, CommandSender $sender) : array{
-        $target = $sender->getName();
-        if($sender instanceof Position){
-            $nearPlayer = $sender->getWorld()->getNearestEntity($sender, 0xff, Player::class, true);
-            if($nearPlayer instanceof Player){
-                $target = $nearPlayer->getName();
+            foreach($results as $result){
+                $this->plugin->getServer()->dispatchCommand($sender, $result);
             }
         }
-        return [preg_replace("/{$this->toString()}/", $target, $command, 1)];
     }
 }

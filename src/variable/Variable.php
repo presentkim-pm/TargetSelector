@@ -34,7 +34,7 @@ namespace kim\present\targetselector\variable;
 use pocketmine\command\CommandSender;
 
 use function preg_match;
-use function str_replace;
+use function preg_replace_callback;
 
 abstract class Variable{
     protected const PERMISSION_PREFIX = "targetselector.";
@@ -52,18 +52,29 @@ abstract class Variable{
         }
 
         //Filter out cases where not has permission
-        return [str_replace($this->toString(), "PERMISSION_DENIED", $command)];
+        return [$this->replaceIn($command, "PERMISSION_DENIED", -1)];
     }
 
     /** @return string[] */
     abstract protected function onParse(string $command, CommandSender $sender) : array;
 
     public function validate(string $command) : bool{
-        return (bool) preg_match($this->getPattern(), $command, $matches);
+        return preg_match($this->getPattern(), $command) === 1;
     }
 
+    /** Returns the pattern that matches this variable, which must be followed by a whitespace or the end of the command. */
     public function getPattern() : string{
-        return "/\@(?:" . static::IDENTIFIER . "\s|" . static::IDENTIFIER . "$)/i";
+        return "/@" . static::IDENTIFIER . "(?=\s|$)/i";
+    }
+
+    /**
+     * Replaces the occurrences of this variable (matched by getPattern(), so it can not leave a variable behind
+     * that validate() accepts) with the given text.
+     *
+     * @param int $limit The maximum count of replacements, -1 for no limit
+     */
+    protected function replaceIn(string $command, string $replacement, int $limit = 1) : string{
+        return preg_replace_callback($this->getPattern(), static fn() => $replacement, $command, $limit) ?? $command;
     }
 
     public function getPermission() : string{
