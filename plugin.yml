@@ -2,7 +2,7 @@
 name: TargetSelector
 main: kim\present\targetselector\TargetSelector
 src-namespace-prefix: kim\present\targetselector
-version: 2.1.0
+version: 2.2.0
 api: [ 5.51.0 ]
 author: PresentKim
 description: Implement target selector of command

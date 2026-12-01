@@ -1,5 +1,18 @@
 # Changelog
 
+## 2.2.0 (2026-12-01)
+
+### ✨ Features
+- The error messages are translated to the language of the sender (English and Korean) with
+  [libmultilingual](https://github.com/presentkim-pm/libmultilingual); the locale files are `resources/locale/*.ini`.
+- A player hears an error sound when a selector fails (invalid arguments or too many targets).
+  `feedback-sound` in `config.yml` (default `true`) turns it off; a missing key (older config files) means `true`.
+
+### 🔄 Changes
+- `InvalidSelectorArgumentException` carries a message key and its parameters (`getMessageKey()`, `getParams()`)
+  instead of an English text, so that the reason is translated for the sender.
+- `TargetSelector::sendError()` sends a translated error to the sender and plays the error sound to a player.
+
 ## 2.1.0 (2026-12-01)
 
 ### ✨ Features
