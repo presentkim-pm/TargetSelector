@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### ♻️ Changes
+- Config values are read with [presentkim/config-reader](https://github.com/presentkim-pm/config-reader): invalid values now
+  log a warning with the full key and fall back to the default. A negative `max-commands` is raised to `0` (no limit).
+
 ## 2.2.0 (2026-12-01)
 
 ### ✨ Features
