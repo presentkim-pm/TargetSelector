@@ -14,7 +14,7 @@
   <img src="https://raw.githubusercontent.com/presentkim-pm/targetselector/main/assets/icon.png" alt="Logo" width="80" height="80">
   <h3>TargetSelector</h3>
   <p align="center">
-    Implements the command target selectors (`@p`, `@r`, `@a`) for Minecraft Bedrock (axolotl-pm/PocketMine-MP).
+    Implements the command target selectors (`@p`, `@r`, `@a`, `@s`, `@e`) and their arguments for Minecraft Bedrock (axolotl-pm/PocketMine-MP).
 
 [Contact to me][author-discord] · [Report a bug][issues-url] · [Request a feature][issues-url]
 
@@ -28,17 +28,20 @@
 
 - **What it does**
   - Replaces the target selectors of a command line with player names before the server parses the command, e.g.
-    `give @a apple` runs `give Steve apple` and `give Alex apple`.
+    `give @a apple` runs `give Steve apple` and `give Alex apple`, and `give @a[r=10,name=!Steve] apple` only gives the
+    players within 10 blocks except Steve.
   - See [Commands#Target_selectors](https://minecraft.wiki/w/Target_selectors) for the meaning of the selectors.
 - **Features**
   - [x] `@p` (nearest player; the command sender itself when it is not in a world)
   - [x] `@r` (random player)
   - [x] `@a` (all players)
-  - [ ] `@e` (all entities)
-  - [ ] `@s` (the entity executing the command)
-  - [ ] Target selector arguments
+  - [x] `@s` (the command sender itself)
+  - [x] `@e` (all entities; other entities than players are replaced by their runtime id)
+  - [x] Target selector arguments (`r`, `rm`, `c`, `name`, `type`, `m`, `tag`)
+  - [x] A limit of how many commands one command can be expanded to (`max-commands`)
   - [x] Permissions per selector, configurable in `config.yml`
-  - [x] Other plugins can add selectors by extending `Variable` and calling `TargetSelector::registerVariable()`.
+  - [x] Other plugins can add selectors by extending `Variable` (or `EntitySelectorVariable`, to get the arguments)
+    and calling `TargetSelector::registerVariable()`.
 
 ---
 
@@ -59,6 +62,30 @@
 
 ---
 
+### Selector arguments
+
+The arguments go in brackets right after the selector, separated by commas: `@a[r=10,c=3]`.
+Spaces are allowed around them, and a value with a comma or a space can be quoted: `@a[name="Big, Alex"]`.
+
+| Argument | Meaning                                                                   | Example              |
+|----------|---------------------------------------------------------------------------|----------------------|
+| `r`      | Maximum distance from the origin                                          | `@a[r=10]`           |
+| `rm`     | Minimum distance from the origin                                          | `@a[rm=5,r=20]`      |
+| `c`      | Maximum count, nearest first; a negative count picks the farthest first   | `@a[c=3]`, `@p[c=-1]` |
+| `name`   | Name of the player (name tag of other entities), `!` negates it           | `@a[name=!Steve]`    |
+| `type`   | Entity type id (`zombie` is `minecraft:zombie`), `!` negates it           | `@e[type=zombie]`    |
+| `m`      | Game mode (`survival`, `s`, `0`, `creative`, ...), `!` negates it         | `@a[m=!creative]`    |
+| `tag`    | Tag of the target, `!` negates it; `tag=` is no tags, `tag=!` is any tag  | `@a[tag=red]`        |
+
+- The origin is the position of the sender, or the spawn of the default world for the console.
+  `r` and `rm` only select the targets in the world of the origin, and `@p` always does.
+- `name`, `type`, `m` and `tag` can be given more than once when negated (`tag` also when not negated); all of them must match.
+- PocketMine-MP has no entity tags, so every entity has none unless a plugin provides them with
+  `EntitySelectorVariable::setTagProvider(fn(Entity $entity) : array => [...])`.
+- A selector with invalid arguments (e.g. `@a[r=far]`) runs nothing and tells the sender why.
+
+---
+
 ### Permissions & Configuration
 
 | Permission                | Selector | Default (`config.yml`) |
@@ -66,10 +93,16 @@
 | `targetselector.player`   | `@p`     | `true`                 |
 | `targetselector.random`   | `@r`     | `true`                 |
 | `targetselector.all`      | `@a`     | `op`                   |
+| `targetselector.self`     | `@s`     | `true`                 |
+| `targetselector.entity`   | `@e`     | `op`                   |
 
 The config file is created in the plugin's data folder when the plugin is enabled (in the language of the server, English or Korean).
-`permission.player`, `permission.random` and `permission.all` take `true`, `false`, `op` or `notop`.
+The `permission` values take `true`, `false`, `op` or `notop`; a missing one (older config files) uses the default above.
 A sender without the permission gets the selector replaced by `PERMISSION_DENIED`.
+
+Each selector that selects more than one target runs the command once per target, so `tp @a @a` with 20 players runs
+400 commands. `max-commands` (default `100`) limits that: a command that would run more times runs nothing and the sender
+is told so. `0` means no limit.
 
 ---
 

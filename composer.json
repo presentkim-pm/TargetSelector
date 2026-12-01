@@ -1,6 +1,6 @@
 {
   "name": "presentkim/targetselector",
-  "description": "A plugin for axolotl-pm/PocketMine-MP that implements target selectors (@p, @r, @a) in commands",
+  "description": "A plugin for axolotl-pm/PocketMine-MP that implements target selectors (@p, @r, @a, @s, @e) and their arguments in commands",
   "type": "project",
   "license": "LGPL-3.0-or-later",
   "require": {
