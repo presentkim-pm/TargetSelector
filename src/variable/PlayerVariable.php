@@ -31,26 +31,44 @@ declare(strict_types=1);
 
 namespace kim\present\targetselector\variable;
 
+use kim\present\targetselector\selector\SelectorArguments;
 use pocketmine\command\CommandSender;
 use pocketmine\entity\Entity;
-use pocketmine\player\Player;
 
-class PlayerVariable extends Variable{
+use function array_slice;
+use function count;
+
+/** @p : The nearest player in the world of the sender ("c" of them, or the farthest with a negative "c") */
+class PlayerVariable extends EntitySelectorVariable{
     /** Label of target selector variable */
     public const LABEL = "player";
 
     /** Identifier of target selector variable */
     public const IDENTIFIER = "p";
 
-    /** @return string[] */
-    protected function onParse(string $command, CommandSender $sender) : array{
-        $target = $sender->getName();
-        if($sender instanceof Entity){
-            $nearPlayer = $sender->getWorld()->getNearestEntity($sender->getPosition(), 0xff, Player::class, true);
-            if($nearPlayer instanceof Player){
-                $target = $nearPlayer->getName();
+    /** @return list<string> */
+    protected function selectTargets(CommandSender $sender, SelectorArguments $arguments) : array{
+        //Without a position and arguments, the sender itself is the nearest (e.g. the console)
+        if(!$sender instanceof Entity && $arguments->isEmpty()){
+            return [$sender->getName()];
+        }
+
+        $origin = $this->getOrigin($sender);
+        if($origin === null){
+            return [];
+        }
+        $players = [];
+        foreach(self::getOnlinePlayers() as $player){
+            if($player->getPosition()->world === $origin->world){
+                $players[] = $player;
             }
         }
-        return [$this->replaceIn($command, $target)];
+        $players = $this->filter($players, $arguments, $origin);
+        $players = $this->sortByDistance($players, $origin, $arguments->isFarthestFirst());
+        $names = $this->namesOf(array_slice($players, 0, $arguments->getLimit() ?? 1));
+        if(count($names) === 0 && $arguments->isEmpty()){
+            return [$sender->getName()];
+        }
+        return $names;
     }
 }

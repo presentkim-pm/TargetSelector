@@ -31,22 +31,20 @@ declare(strict_types=1);
 
 namespace kim\present\targetselector\variable;
 
+use kim\present\targetselector\selector\SelectorArguments;
 use pocketmine\command\CommandSender;
-use pocketmine\Server;
 
-class AllVariable extends Variable{
+/** @a : All online players */
+class AllVariable extends EntitySelectorVariable{
     /** Label of target selector variable */
     public const LABEL = "all";
 
     /** Identifier of target selector variable */
     public const IDENTIFIER = "a";
 
-    /** @return string[] */
-    protected function onParse(string $command, CommandSender $sender) : array{
-        $results = [];
-        foreach(Server::getInstance()->getOnlinePlayers() as $player){
-            $results[] = $this->replaceIn($command, $player->getName());
-        }
-        return $results;
+    /** @return list<string> */
+    protected function selectTargets(CommandSender $sender, SelectorArguments $arguments) : array{
+        $origin = $this->needsOrigin($arguments) ? $this->getOrigin($sender) : null;
+        return $this->namesOf($this->limit($this->filter(self::getOnlinePlayers(), $arguments, $origin), $arguments, $origin));
     }
 }

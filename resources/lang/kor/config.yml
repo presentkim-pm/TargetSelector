@@ -8,3 +8,9 @@ permission:
   player: "true"
   random: "true"
   all: "op"
+  self: "true"
+  entity: "op"
+
+#대상 선택자로 하나의 명령어가 늘어날 수 있는 최대 개수
+#(예: 플레이어 20명일 때 "tp @a @a"는 400개), 0이면 제한 없음
+max-commands: 100

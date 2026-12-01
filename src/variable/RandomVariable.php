@@ -31,27 +31,25 @@ declare(strict_types=1);
 
 namespace kim\present\targetselector\variable;
 
+use kim\present\targetselector\selector\SelectorArguments;
 use pocketmine\command\CommandSender;
-use pocketmine\Server;
 
-use function array_rand;
-use function count;
+use function array_slice;
+use function shuffle;
 
-class RandomVariable extends Variable{
+/** @r : Random online players (one, or "c" of them) */
+class RandomVariable extends EntitySelectorVariable{
     /** Label of target selector variable */
     public const LABEL = "random";
 
     /** Identifier of target selector variable */
     public const IDENTIFIER = "r";
 
-    /** @return string[] */
-    protected function onParse(string $command, CommandSender $sender) : array{
-        $players = Server::getInstance()->getOnlinePlayers();
-        if(count($players) === 0){
-            return [];
-        }
-
-        $randPlayer = $players[array_rand($players)];
-        return [$this->replaceIn($command, $randPlayer->getName())];
+    /** @return list<string> */
+    protected function selectTargets(CommandSender $sender, SelectorArguments $arguments) : array{
+        $origin = $arguments->hasDistance() ? $this->getOrigin($sender) : null;
+        $players = $this->filter(self::getOnlinePlayers(), $arguments, $origin);
+        shuffle($players);
+        return $this->namesOf(array_slice($players, 0, $arguments->getLimit() ?? 1));
     }
 }

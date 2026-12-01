@@ -33,8 +33,10 @@ namespace kim\present\targetselector;
 
 use kim\present\targetselector\listener\CommandEventListener;
 use kim\present\targetselector\variable\AllVariable;
+use kim\present\targetselector\variable\EntityVariable;
 use kim\present\targetselector\variable\PlayerVariable;
 use kim\present\targetselector\variable\RandomVariable;
+use kim\present\targetselector\variable\SelfVariable;
 use kim\present\targetselector\variable\Variable;
 use pocketmine\command\CommandSender;
 use pocketmine\permission\DefaultPermissions;
@@ -44,6 +46,7 @@ use pocketmine\permission\PermissionParser;
 use pocketmine\permission\PermissionParserException;
 use pocketmine\plugin\PluginBase;
 use pocketmine\utils\SingletonTrait;
+use pocketmine\utils\TextFormat;
 use RuntimeException;
 
 use function array_merge;
@@ -53,15 +56,32 @@ use function fclose;
 use function file_exists;
 use function file_put_contents;
 use function is_bool;
+use function is_int;
 use function is_string;
 use function mkdir;
 use function stream_get_contents;
 
+use const PHP_INT_MAX;
+
 final class TargetSelector extends PluginBase{
     use SingletonTrait;
 
+    /** Default maximum count of commands that one command can be expanded to */
+    public const DEFAULT_MAX_COMMANDS = 100;
+
+    /** Permission defaults of the built-in variables, used when config.yml does not have them (older config files) */
+    private const DEFAULT_PERMISSIONS = [
+        PlayerVariable::LABEL => "true",
+        RandomVariable::LABEL => "true",
+        AllVariable::LABEL => "op",
+        SelfVariable::LABEL => "true",
+        EntityVariable::LABEL => "op"
+    ];
+
     /** @var array<string, Variable> */
     private array $variables = [];
+
+    private int $maxCommands = self::DEFAULT_MAX_COMMANDS;
 
     protected function onLoad() : void{
         self::$instance = $this;
@@ -73,10 +93,20 @@ final class TargetSelector extends PluginBase{
         $config = $this->getConfig();
 
         //Register default variable
-        foreach([new PlayerVariable(), new RandomVariable(), new AllVariable()] as $variable){
+        foreach([new PlayerVariable(), new RandomVariable(), new AllVariable(), new SelfVariable(), new EntityVariable()] as $variable){
             $this->registerVariable($variable);
-            $this->registerPermission($variable, $config->getNested("permission." . $variable::LABEL));
+            $this->registerPermission(
+                $variable,
+                $config->getNested("permission." . $variable::LABEL) ?? self::DEFAULT_PERMISSIONS[$variable::LABEL]
+            );
         }
+
+        $maxCommands = $config->get("max-commands", self::DEFAULT_MAX_COMMANDS);
+        if(!is_int($maxCommands)){
+            $this->getLogger()->warning("Invalid max-commands in config.yml, using " . self::DEFAULT_MAX_COMMANDS);
+            $maxCommands = self::DEFAULT_MAX_COMMANDS;
+        }
+        $this->setMaxCommands($maxCommands);
 
         //Register event listeners
         $this->getServer()->getPluginManager()->registerEvents(new CommandEventListener($this), $this);
@@ -119,6 +149,15 @@ final class TargetSelector extends PluginBase{
             },
             $default === PermissionParser::DEFAULT_NOT_OP ? [$operatorPermission] : []
         );
+    }
+
+    /** Returns the maximum count of commands that one command can be expanded to, 0 or less for no limit */
+    public function getMaxCommands() : int{
+        return $this->maxCommands;
+    }
+
+    public function setMaxCommands(int $maxCommands) : void{
+        $this->maxCommands = $maxCommands;
     }
 
     /** @return array<string, Variable> */
@@ -169,24 +208,52 @@ final class TargetSelector extends PluginBase{
         return file_put_contents($configFile, $contents) !== false;
     }
 
-    /** @return string[] */
+    /**
+     * Expands the target selectors in the command, one command for each combination of the targets.
+     * If the command would be expanded to more than getMaxCommands() commands, nothing is returned
+     * and the sender is told so.
+     *
+     * @return string[]
+     */
     public function parseCommand(string $command, CommandSender $sender) : array{
+        $remaining = $this->maxCommands > 0 ? $this->maxCommands : PHP_INT_MAX;
+        $results = $this->expand($command, $sender, $remaining);
+        if($results === null){
+            $sender->sendMessage(TextFormat::RED . "The target selectors select too many targets"
+                . " (the command would run more than {$this->maxCommands} times)");
+            return [];
+        }
+        return $results;
+    }
+
+    /**
+     * @param int $remaining The count of commands that can still be made, shared by the whole expansion
+     *
+     * @return string[]|null null if the expansion makes more commands than allowed
+     */
+    private function expand(string $command, CommandSender $sender, int &$remaining) : ?array{
         foreach($this->variables as $variable){
             if(!$variable->validate($command)){
                 continue;
             }
             $results = $variable->parse($command, $sender);
             if(count($results) === 1){
-                return $this->parseCommand(array_pop($results), $sender);
+                return $this->expand(array_pop($results), $sender, $remaining);
             }
 
             $allResult = [];
             foreach($results as $result){
+                $expanded = $this->expand($result, $sender, $remaining);
+                if($expanded === null){
+                    return null;
+                }
                 //array_merge, because the union operator would drop the results with the same list index
-                $allResult = array_merge($allResult, $this->parseCommand($result, $sender));
+                $allResult = array_merge($allResult, $expanded);
             }
             return $allResult;
         }
-        return [$command];
+
+        //A command without selectors is one of the results
+        return --$remaining < 0 ? null : [$command];
     }
 }

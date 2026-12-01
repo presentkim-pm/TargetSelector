@@ -1,5 +1,21 @@
 # Changelog
 
+## 2.1.0 (2026-12-01)
+
+### ✨ Features
+- `@s` (the sender itself) and `@e` (all entities; other entities than players are replaced by their runtime id).
+- Target selector arguments in brackets: `r`, `rm`, `c` (negative for the farthest first), `name`, `type`, `m` and `tag`,
+  with `!` negation, e.g. `@a[r=10,name=!Steve]`. Invalid arguments run nothing and tell the sender why.
+- `EntitySelectorVariable::setTagProvider()` lets another plugin provide entity tags for the `tag` argument.
+- `max-commands` in `config.yml` (default `100`, `0` for no limit) limits how many commands one command can be expanded
+  to, e.g. `tp @a @a` with 20 players is 400 commands. `TargetSelector::getMaxCommands()` and `setMaxCommands()`.
+
+### 🔄 Changes
+- `@p`, `@r` and `@a` extend the new `EntitySelectorVariable`, which selects entities by the arguments.
+- `Variable::getPattern()` also matches the arguments in brackets (captured as group 1), so `replaceIn()` replaces them too.
+- `@p` looks for the nearest player in the whole world of the sender, not only within 255 blocks.
+- A permission missing in `config.yml` (older config files) uses its default instead of `op` with a warning.
+
 ## 2.0.0 (2026-11-27)
 
 The version for the old [PocketMine-MP](https://github.com/pmmp/PocketMine-MP) API 4 is kept on the

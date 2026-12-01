@@ -31,7 +31,10 @@ declare(strict_types=1);
 
 namespace kim\present\targetselector\variable;
 
+use kim\present\targetselector\selector\InvalidSelectorArgumentException;
+use kim\present\targetselector\selector\SelectorArguments;
 use pocketmine\command\CommandSender;
+use pocketmine\utils\TextFormat;
 
 use function preg_match;
 use function preg_replace_callback;
@@ -48,7 +51,13 @@ abstract class Variable{
     /** @return string[] */
     public function parse(string $command, CommandSender $sender) : array{
         if($sender->hasPermission($this->getPermission())){
-            return $this->onParse($command, $sender);
+            try{
+                return $this->onParse($command, $sender);
+            }catch(InvalidSelectorArgumentException $e){
+                //Run nothing, like a command with an invalid selector in vanilla
+                $sender->sendMessage(TextFormat::RED . "Invalid target selector " . $this->toString() . ": " . $e->getMessage());
+                return [];
+            }
         }
 
         //Filter out cases where not has permission
@@ -62,9 +71,24 @@ abstract class Variable{
         return preg_match($this->getPattern(), $command) === 1;
     }
 
-    /** Returns the pattern that matches this variable, which must be followed by a whitespace or the end of the command. */
+    /**
+     * Returns the pattern that matches this variable with its arguments in brackets (if any, captured as group 1),
+     * which must be followed by a whitespace or the end of the command.
+     */
     public function getPattern() : string{
-        return "/@" . static::IDENTIFIER . "(?=\s|$)/i";
+        return "/@" . static::IDENTIFIER . "(?:\\[([^\\]]*)\\])?(?=\s|$)/i";
+    }
+
+    /**
+     * Returns the arguments of the first occurrence of this variable, which replaceIn() replaces first.
+     *
+     * @throws InvalidSelectorArgumentException
+     */
+    protected function getArguments(string $command) : SelectorArguments{
+        if(preg_match($this->getPattern(), $command, $matches) !== 1){
+            return SelectorArguments::parse("");
+        }
+        return SelectorArguments::parse($matches[1] ?? "");
     }
 
     /**

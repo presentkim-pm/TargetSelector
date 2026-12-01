@@ -8,3 +8,9 @@ permission:
   player: "true"
   random: "true"
   all: "op"
+  self: "true"
+  entity: "op"
+
+#Maximum count of commands that one command can be expanded to by the target selectors
+#(e.g. "tp @a @a" with 20 players is 400 commands), 0 for no limit
+max-commands: 100
