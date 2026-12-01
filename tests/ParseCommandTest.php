@@ -51,7 +51,7 @@ final class ParseCommandTest extends TargetSelectorTestCase{
     }
 
     public function testVariableRegistration() : void{
-        self::assertCount(3, $this->plugin->getVariables());
+        self::assertCount(5, $this->plugin->getVariables());
         self::assertFalse($this->plugin->registerVariable(new \kim\present\targetselector\variable\AllVariable()));
         self::assertTrue($this->plugin->registerVariable(new \kim\present\targetselector\variable\AllVariable(), true));
         self::assertTrue($this->plugin->unregisterVariable("a"));
