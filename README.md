@@ -40,6 +40,7 @@
   - [x] Target selector arguments (`r`, `rm`, `c`, `name`, `type`, `m`, `tag`)
   - [x] A limit of how many commands one command can be expanded to (`max-commands`)
   - [x] Permissions per selector, configurable in `config.yml`
+  - [x] Error messages in the language of the sender (English, Korean), with an error sound for the player (`feedback-sound`)
   - [x] Other plugins can add selectors by extending `Variable` (or `EntitySelectorVariable`, to get the arguments)
     and calling `TargetSelector::registerVariable()`.
 
@@ -103,6 +104,9 @@ A sender without the permission gets the selector replaced by `PERMISSION_DENIED
 Each selector that selects more than one target runs the command once per target, so `tp @a @a` with 20 players runs
 400 commands. `max-commands` (default `100`) limits that: a command that would run more times runs nothing and the sender
 is told so. `0` means no limit.
+
+`feedback-sound` (default `true`) plays an error sound to a player when a selector fails; `false` turns it off.
+The error messages are sent in the client language of the sender, and the locale files are in `resources/locale/`.
 
 ---
 
