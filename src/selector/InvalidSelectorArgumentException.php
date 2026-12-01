@@ -33,6 +33,27 @@ namespace kim\present\targetselector\selector;
 
 use InvalidArgumentException;
 
-/** Thrown when the arguments of a target selector (the part in brackets, e.g. "[r=10]") are not valid. */
+/**
+ * Thrown when the arguments of a target selector (the part in brackets, e.g. "[r=10]") are not valid.
+ * The reason is a message key of the plugin's locale files with its parameters, so that it can be translated
+ * for the sender. getMessage() is the message key.
+ */
 final class InvalidSelectorArgumentException extends InvalidArgumentException{
+
+    /**
+     * @param string       $messageKey Key of the reason in the locale files
+     * @param list<string> $params     Parameters of the reason
+     */
+    public function __construct(private readonly string $messageKey, private readonly array $params = []){
+        parent::__construct($messageKey);
+    }
+
+    public function getMessageKey() : string{
+        return $this->messageKey;
+    }
+
+    /** @return list<string> */
+    public function getParams() : array{
+        return $this->params;
+    }
 }

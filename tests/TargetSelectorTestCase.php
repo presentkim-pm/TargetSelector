@@ -20,7 +20,9 @@ use pocketmine\permission\PermissionManager;
 use pocketmine\player\Player;
 use pocketmine\plugin\PluginLogger;
 use pocketmine\Server;
+use pocketmine\math\Vector3;
 use pocketmine\world\Position;
+use pocketmine\world\sound\Sound;
 use pocketmine\world\World;
 use pocketmine\world\WorldManager;
 
@@ -34,6 +36,9 @@ abstract class TargetSelectorTestCase extends TestCase{
 
     /** @var string[] Messages sent to the senders made by createSender() */
     protected array $messages = [];
+
+    /** @var array<int, array{Sound, Player[]|null}> Sounds played in the worlds made by createWorld() */
+    protected array $sounds = [];
 
     /** @var World[] */
     private array $worlds = [];
@@ -57,6 +62,7 @@ abstract class TargetSelectorTestCase extends TestCase{
         $this->setOnlinePlayers([]);
         EntitySelectorVariable::setTagProvider(null);
         $this->messages = [];
+        $this->sounds = [];
 
         if(PermissionManager::getInstance()->getPermission(DefaultPermissions::ROOT_OPERATOR) === null){
             DefaultPermissions::registerCorePermissions();
@@ -69,6 +75,18 @@ abstract class TargetSelectorTestCase extends TestCase{
         });
         $this->plugin = (new \ReflectionClass(TargetSelector::class))->newInstanceWithoutConstructor();
         (new \ReflectionProperty(\pocketmine\plugin\PluginBase::class, 'logger'))->setValue($this->plugin, $logger);
+        (new \ReflectionProperty(TargetSelector::class, 'instance'))->setValue(null, $this->plugin);
+        $languages = [];
+        foreach(["eng", "kor"] as $locale){
+            $languages[$locale] = \kim\present\libmultilingual\Language::fromFile(
+                dirname(__DIR__) . "/resources/locale/$locale.ini",
+                $locale
+            );
+        }
+        (new \ReflectionProperty(TargetSelector::class, 'translator'))->setValue(
+            $this->plugin,
+            new \kim\present\libmultilingual\Translator($languages)
+        );
         foreach([new PlayerVariable(), new RandomVariable(), new AllVariable(), new SelfVariable(), new EntityVariable()] as $variable){
             $this->plugin->registerVariable($variable);
         }
@@ -76,6 +94,7 @@ abstract class TargetSelectorTestCase extends TestCase{
 
     protected function tearDown() : void{
         EntitySelectorVariable::setTagProvider(null);
+        (new \ReflectionProperty(TargetSelector::class, 'instance'))->setValue(null, null);
         parent::tearDown();
     }
 
@@ -105,6 +124,9 @@ abstract class TargetSelectorTestCase extends TestCase{
     protected function createWorld(?Position $spawn = null) : World{
         $world = $this->createStub(World::class);
         $world->method('isLoaded')->willReturn(true);
+        $world->method('addSound')->willReturnCallback(function(Vector3 $pos, Sound $sound, ?array $players = null) : void{
+            $this->sounds[] = [$sound, $players];
+        });
         $world->method('getEntities')->willReturnCallback(
             fn() : array => $this->worldEntities[spl_object_id($world)] ?? []
         );

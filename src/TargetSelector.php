@@ -31,6 +31,7 @@ declare(strict_types=1);
 
 namespace kim\present\targetselector;
 
+use kim\present\libmultilingual\traits\MultilingualPluginTrait;
 use kim\present\targetselector\listener\CommandEventListener;
 use kim\present\targetselector\variable\AllVariable;
 use kim\present\targetselector\variable\EntityVariable;
@@ -44,9 +45,11 @@ use pocketmine\permission\Permission;
 use pocketmine\permission\PermissionManager;
 use pocketmine\permission\PermissionParser;
 use pocketmine\permission\PermissionParserException;
+use pocketmine\player\Player;
 use pocketmine\plugin\PluginBase;
 use pocketmine\utils\SingletonTrait;
-use pocketmine\utils\TextFormat;
+use pocketmine\world\sound\NoteInstrument;
+use pocketmine\world\sound\NoteSound;
 use RuntimeException;
 
 use function array_merge;
@@ -64,10 +67,14 @@ use function stream_get_contents;
 use const PHP_INT_MAX;
 
 final class TargetSelector extends PluginBase{
+    use MultilingualPluginTrait;
     use SingletonTrait;
 
     /** Default maximum count of commands that one command can be expanded to */
     public const DEFAULT_MAX_COMMANDS = 100;
+
+    /** Note of the sound that is played to a player when a selector fails */
+    private const ERROR_SOUND_NOTE = 5;
 
     /** Permission defaults of the built-in variables, used when config.yml does not have them (older config files) */
     private const DEFAULT_PERMISSIONS = [
@@ -82,6 +89,8 @@ final class TargetSelector extends PluginBase{
     private array $variables = [];
 
     private int $maxCommands = self::DEFAULT_MAX_COMMANDS;
+
+    private bool $feedbackSound = true;
 
     protected function onLoad() : void{
         self::$instance = $this;
@@ -107,6 +116,13 @@ final class TargetSelector extends PluginBase{
             $maxCommands = self::DEFAULT_MAX_COMMANDS;
         }
         $this->setMaxCommands($maxCommands);
+
+        $feedbackSound = $config->get("feedback-sound", true);
+        if(!is_bool($feedbackSound)){
+            $this->getLogger()->warning("Invalid feedback-sound in config.yml, using true");
+            $feedbackSound = true;
+        }
+        $this->feedbackSound = $feedbackSound;
 
         //Register event listeners
         $this->getServer()->getPluginManager()->registerEvents(new CommandEventListener($this), $this);
@@ -158,6 +174,22 @@ final class TargetSelector extends PluginBase{
 
     public function setMaxCommands(int $maxCommands) : void{
         $this->maxCommands = $maxCommands;
+    }
+
+    /**
+     * Tells the sender that a selector failed, in the language of the sender, and plays an error sound to a player.
+     *
+     * @param array<string|\Stringable|int|float> $params
+     */
+    public function sendError(CommandSender $sender, string $messageKey, array $params = []) : void{
+        $sender->sendMessage($this->translate($messageKey, $params, $sender));
+        if($this->feedbackSound && $sender instanceof Player){
+            $sender->getWorld()->addSound(
+                $sender->getPosition(),
+                new NoteSound(NoteInstrument::DIDGERIDOO, self::ERROR_SOUND_NOTE),
+                [$sender]
+            );
+        }
     }
 
     /** @return array<string, Variable> */
@@ -219,8 +251,7 @@ final class TargetSelector extends PluginBase{
         $remaining = $this->maxCommands > 0 ? $this->maxCommands : PHP_INT_MAX;
         $results = $this->expand($command, $sender, $remaining);
         if($results === null){
-            $sender->sendMessage(TextFormat::RED . "The target selectors select too many targets"
-                . " (the command would run more than {$this->maxCommands} times)");
+            $this->sendError($sender, "targetselector.tooManyTargets", [$this->maxCommands]);
             return [];
         }
         return $results;

@@ -33,8 +33,8 @@ namespace kim\present\targetselector\variable;
 
 use kim\present\targetselector\selector\InvalidSelectorArgumentException;
 use kim\present\targetselector\selector\SelectorArguments;
+use kim\present\targetselector\TargetSelector;
 use pocketmine\command\CommandSender;
-use pocketmine\utils\TextFormat;
 
 use function preg_match;
 use function preg_replace_callback;
@@ -55,7 +55,9 @@ abstract class Variable{
                 return $this->onParse($command, $sender);
             }catch(InvalidSelectorArgumentException $e){
                 //Run nothing, like a command with an invalid selector in vanilla
-                $sender->sendMessage(TextFormat::RED . "Invalid target selector " . $this->toString() . ": " . $e->getMessage());
+                $plugin = TargetSelector::getInstance();
+                $reason = $plugin->translate($e->getMessageKey(), $e->getParams(), $sender);
+                $plugin->sendError($sender, "targetselector.invalidSelector", [$this->toString(), $reason]);
                 return [];
             }
         }

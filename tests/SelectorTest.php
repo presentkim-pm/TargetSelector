@@ -4,10 +4,12 @@ declare(strict_types=1);
 
 namespace kim\present\targetselector\tests;
 
+use kim\present\targetselector\TargetSelector;
 use kim\present\targetselector\variable\EntitySelectorVariable;
 use pocketmine\entity\Entity;
 use pocketmine\player\GameMode;
 use pocketmine\world\Position;
+use pocketmine\world\sound\NoteSound;
 use pocketmine\world\World;
 
 /** The selectors with arguments, run through TargetSelector::parseCommand() */
@@ -151,6 +153,27 @@ final class SelectorTest extends TargetSelectorTestCase{
         self::assertSame([], $this->parse("kill @a[r=far]"));
         self::assertCount(1, $this->me->messages);
         self::assertStringContainsString("'r' must be a non-negative number", $this->me->messages[0]);
+    }
+
+    public function testFailurePlaysErrorSoundToThePlayer() : void{
+        self::assertSame([], $this->parse("kill @a[r=far]"));
+        self::assertCount(1, $this->me->messages);
+        self::assertStringContainsString("'r' must be a non-negative number", $this->me->messages[0]);
+        self::assertCount(1, $this->sounds);
+        self::assertInstanceOf(NoteSound::class, $this->sounds[0][0]);
+        self::assertSame([$this->me], $this->sounds[0][1]);
+
+        $this->sounds = [];
+        $this->plugin->setMaxCommands(1);
+        self::assertSame([], $this->parse("tp @a @a"));
+        self::assertCount(1, $this->sounds);
+    }
+
+    public function testFailureWithoutFeedbackSoundIsSilent() : void{
+        (new \ReflectionProperty(TargetSelector::class, 'feedbackSound'))->setValue($this->plugin, false);
+        self::assertSame([], $this->parse("kill @a[r=far]"));
+        self::assertCount(1, $this->me->messages);
+        self::assertSame([], $this->sounds);
     }
 
     public function testDeniedSelectorIsReplacedWithItsArguments() : void{

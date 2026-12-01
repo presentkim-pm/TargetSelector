@@ -80,7 +80,7 @@ final class SelectorArguments{
         foreach(self::split($arguments) as $argument){
             $pos = strpos($argument, "=");
             if($pos === false){
-                throw new InvalidSelectorArgumentException("Expected key=value, got '$argument'");
+                throw new InvalidSelectorArgumentException("targetselector.argument.expected", [$argument]);
             }
             $key = strtolower(trim(substr($argument, 0, $pos)));
             $value = trim(substr($argument, $pos + 1));
@@ -111,7 +111,7 @@ final class SelectorArguments{
             $current .= $char;
         }
         if($quoted){
-            throw new InvalidSelectorArgumentException("Unclosed quote in '$arguments'");
+            throw new InvalidSelectorArgumentException("targetselector.argument.unclosedQuote", [$arguments]);
         }
         $parts[] = $current;
         return $parts;
@@ -124,10 +124,10 @@ final class SelectorArguments{
             case "r":
             case "rm":
                 if($this->seen[$key] > 1){
-                    throw new InvalidSelectorArgumentException("Duplicate argument '$key'");
+                    throw new InvalidSelectorArgumentException("targetselector.argument.duplicate", [$key]);
                 }
                 if(!is_numeric($value) || (float) $value < 0){
-                    throw new InvalidSelectorArgumentException("'$key' must be a non-negative number, got '$value'");
+                    throw new InvalidSelectorArgumentException("targetselector.argument.notNonNegative", [$key, $value]);
                 }
                 if($key === "r"){
                     $this->maxDistance = (float) $value;
@@ -137,10 +137,10 @@ final class SelectorArguments{
                 return;
             case "c":
                 if($this->seen[$key] > 1){
-                    throw new InvalidSelectorArgumentException("Duplicate argument 'c'");
+                    throw new InvalidSelectorArgumentException("targetselector.argument.duplicate", [$key]);
                 }
                 if(!is_numeric($value) || str_contains($value, ".") || (int) $value === 0){
-                    throw new InvalidSelectorArgumentException("'c' must be a non-zero integer, got '$value'");
+                    throw new InvalidSelectorArgumentException("targetselector.argument.notNonZeroInteger", [$value]);
                 }
                 $this->count = (int) $value;
                 return;
@@ -157,22 +157,22 @@ final class SelectorArguments{
                     $value = "minecraft:$value";
                 }
                 if($key === "m" && GameMode::fromString($value) === null){
-                    throw new InvalidSelectorArgumentException("Unknown game mode '$value'");
+                    throw new InvalidSelectorArgumentException("targetselector.argument.unknownGameMode", [$value]);
                 }
                 if($key !== "tag" && $value === ""){
-                    throw new InvalidSelectorArgumentException("'$key' needs a value");
+                    throw new InvalidSelectorArgumentException("targetselector.argument.needsValue", [$key]);
                 }
                 if($key !== "tag" && !$negated){
                     foreach($this->filters[$key] ?? [] as [, $otherNegated]){
                         if(!$otherNegated){
-                            throw new InvalidSelectorArgumentException("'$key' can only be given once, except negated");
+                            throw new InvalidSelectorArgumentException("targetselector.argument.onceExceptNegated", [$key]);
                         }
                     }
                 }
                 $this->filters[$key][] = [strtolower($value), $negated];
                 return;
             default:
-                throw new InvalidSelectorArgumentException("Unknown argument '$key'");
+                throw new InvalidSelectorArgumentException("targetselector.argument.unknown", [$key]);
         }
     }
 
