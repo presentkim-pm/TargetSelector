@@ -31,6 +31,7 @@ declare(strict_types=1);
 
 namespace kim\present\targetselector;
 
+use kim\present\configreader\ConfigReader;
 use kim\present\libmultilingual\traits\MultilingualPluginTrait;
 use kim\present\targetselector\listener\CommandEventListener;
 use kim\present\targetselector\variable\AllVariable;
@@ -59,7 +60,6 @@ use function fclose;
 use function file_exists;
 use function file_put_contents;
 use function is_bool;
-use function is_int;
 use function is_string;
 use function mkdir;
 use function stream_get_contents;
@@ -99,30 +99,24 @@ final class TargetSelector extends PluginBase{
     protected function onEnable() : void{
         //Load config file
         $this->reloadConfig();
-        $config = $this->getConfig();
+        $config = ConfigReader::fromConfig($this->getConfig());
+        $permissions = $config->section("permission");
 
         //Register default variable
         foreach([new PlayerVariable(), new RandomVariable(), new AllVariable(), new SelfVariable(), new EntityVariable()] as $variable){
             $this->registerVariable($variable);
+            $default = $permissions->get($variable::LABEL);
             $this->registerPermission(
                 $variable,
-                $config->getNested("permission." . $variable::LABEL) ?? self::DEFAULT_PERMISSIONS[$variable::LABEL]
+                is_bool($default)
+                    ? ($default ? "true" : "false") // YAML parses an unquoted true/false as a boolean
+                    : $permissions->string($variable::LABEL, self::DEFAULT_PERMISSIONS[$variable::LABEL])
             );
         }
 
-        $maxCommands = $config->get("max-commands", self::DEFAULT_MAX_COMMANDS);
-        if(!is_int($maxCommands)){
-            $this->getLogger()->warning("Invalid max-commands in config.yml, using " . self::DEFAULT_MAX_COMMANDS);
-            $maxCommands = self::DEFAULT_MAX_COMMANDS;
-        }
-        $this->setMaxCommands($maxCommands);
-
-        $feedbackSound = $config->get("feedback-sound", true);
-        if(!is_bool($feedbackSound)){
-            $this->getLogger()->warning("Invalid feedback-sound in config.yml, using true");
-            $feedbackSound = true;
-        }
-        $this->feedbackSound = $feedbackSound;
+        $this->setMaxCommands($config->int("max-commands", self::DEFAULT_MAX_COMMANDS, 0));
+        $this->feedbackSound = $config->bool("feedback-sound", true);
+        $config->logWarnings($this->getLogger());
 
         //Register event listeners
         $this->getServer()->getPluginManager()->registerEvents(new CommandEventListener($this), $this);
